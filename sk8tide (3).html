@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SK8 TIDE</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323:wght@400&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0f;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    height: 100vh; overflow: hidden;
+    font-family: 'Press Start 2P', monospace;
+  }
+  #gameWrapper {
+    position: relative;
+    border: 3px solid #333;
+    box-shadow: 0 0 40px rgba(100,200,255,0.2), inset 0 0 40px rgba(0,0,0,0.5);
+  }
+  canvas { display: block; }
+  #hud {
+    position: absolute; top: 0; left: 0; right: 0;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    padding: 12px 16px; pointer-events: none; z-index: 10;
+  }
+  .hud-panel {
+    background: rgba(0,0,0,0.7); border: 2px solid rgba(255,255,255,0.15);
+    padding: 8px 12px; border-radius: 4px;
+  }
+  .hud-label { font-size: 7px; color: #888; letter-spacing: 2px; margin-bottom: 4px; }
+  .hud-value { font-family: 'VT323', monospace; font-size: 20px; color: #fff; }
+  #lives-display { display: flex; gap: 6px; }
+  .life-icon { font-size: 16px; }
+  #levelBadge {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,0.8); border: 2px solid currentColor;
+    padding: 6px 16px; font-size: 10px; letter-spacing: 3px;
+    pointer-events: none; z-index: 10;
+  }
+  #levelBadge.sk8 { color: #a0d8ef; border-color: #a0d8ef; text-shadow: 0 0 10px #a0d8ef; }
+  #levelBadge.tide { color: #ffd700; border-color: #ffd700; text-shadow: 0 0 10px #ffd700; }
+  #message {
+    position: absolute; bottom: 60px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,0.9); border: 2px solid #fff;
+    padding: 10px 20px; font-size: 9px; color: #fff; white-space: nowrap;
+    pointer-events: none; z-index: 10; opacity: 0; transition: opacity 0.3s;
+    text-align: center; letter-spacing: 1px;
+  }
+  #message.visible { opacity: 1; }
+  #overlay {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    z-index: 20; background: rgba(0,0,0,0.92);
+  }
+  #overlay h1 { font-size: 36px; letter-spacing: 8px; margin-bottom: 8px; }
+  #overlay h1 span:first-child { color: #a0d8ef; text-shadow: 0 0 20px #a0d8ef; }
+  #overlay h1 span:last-child { color: #ffd700; text-shadow: 0 0 20px #ffd700; }
+  .tagline { font-family: 'VT323', monospace; font-size: 22px; color: #888; margin-bottom: 30px; letter-spacing: 4px; }
+  .controls { font-family: 'VT323', monospace; font-size: 18px; color: #aaa; line-height: 2; margin-bottom: 30px; text-align: center; letter-spacing: 2px; }
+  .controls span { color: #fff; }
+  .btn {
+    font-family: 'Press Start 2P', monospace; font-size: 11px;
+    padding: 14px 32px; border: 3px solid; background: transparent;
+    cursor: pointer; letter-spacing: 2px; transition: all 0.1s; margin: 6px;
+  }
+  .btn-sk8 { color: #a0d8ef; border-color: #a0d8ef; }
+  .btn-sk8:hover { background: #a0d8ef; color: #000; box-shadow: 0 0 20px #a0d8ef; }
+  .btn-tide { color: #ffd700; border-color: #ffd700; }
+  .btn-tide:hover { background: #ffd700; color: #000; box-shadow: 0 0 20px #ffd700; }
+  #minimap {
+    position: absolute; bottom: 12px; right: 12px;
+    width: 100px; height: 80px; background: rgba(0,0,0,0.7);
+    border: 2px solid rgba(255,255,255,0.2); border-radius: 3px; z-index: 10;
+  }
+  #sasquatchAlert {
+    position: absolute; top: 60px; left: 50%; transform: translateX(-50%);
+    background: rgba(180,0,0,0.9); border: 2px solid #ff4444;
+    padding: 8px 16px; font-size: 9px; color: #fff; z-index: 10;
+    opacity: 0; transition: opacity 0.3s; letter-spacing: 2px;
+    animation: pulse 0.5s infinite alternate; white-space: nowrap;
+  }
+  #sasquatchAlert.visible { opacity: 1; }
+  @keyframes pulse {
+    from { box-shadow: 0 0 5px #ff4444; }
+    to { box-shadow: 0 0 20px #ff4444, 0 0 40px #ff4444; }
+  }
+  #speedometer { position: absolute; bottom: 12px; left: 12px; pointer-events: none; z-index: 10; }
+  #speedControl {
+    position: absolute; top: 56px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,0.75); border: 2px solid rgba(255,255,255,0.15);
+    padding: 6px 14px; z-index: 10; display: flex; align-items: center; gap: 10px;
+    border-radius: 4px;
+  }
+  #speedControl label { font-size: 6px; color: #aaa; letter-spacing: 2px; white-space: nowrap; }
+  #speedSlider {
+    -webkit-appearance: none; appearance: none;
+    width: 100px; height: 4px; background: #333; border-radius: 2px; outline: none; cursor: pointer;
+  }
+  #speedSlider::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 14px; height: 14px; border-radius: 50%;
+    background: #a0d8ef; box-shadow: 0 0 6px #a0d8ef; cursor: pointer;
+  }
+  #speedVal { font-size: 9px; color: #fff; font-family: 'VT323', monospace; min-width: 16px; text-align: right; }
+</style>
+</head>
+<body>
+<div id="gameWrapper">
+  <canvas id="gameCanvas" width="800" height="560"></canvas>
+  <div id="hud">
+    <div class="hud-panel">
+      <div class="hud-label">SCORE</div>
+      <div class="hud-value" id="scoreDisplay">000000</div>
+    </div>
+    <div class="hud-panel">
+      <div class="hud-label">LIVES</div>
+      <div id="lives-display">
+        <span class="life-icon">🛹</span>
+        <span class="life-icon">🛹</span>
+        <span class="life-icon">🛹</span>
+      </div>
+    </div>
+  </div>
+  <div id="levelBadge" class="sk8">SK8</div>
+  <div id="speedControl">
+    <label>SPEED</label>
+    <input type="range" id="speedSlider" min="1" max="5" step="0.5" value="2">
+    <span id="speedVal">2</span>
+  </div>
+  <div id="message"></div>
+  <div id="sasquatchAlert">⚠ SASQUATCH INCOMING ⚠</div>
+  <canvas id="minimap" width="100" height="80"></canvas>
+  <div id="speedometer"><canvas id="speedCanvas" width="80" height="80"></canvas></div>
+  <div id="overlay">
+    <h1><span>SK8</span> <span>TIDE</span></h1>
+    <div class="tagline">A SKIFREE SPIRITUAL SUCCESSOR</div>
+    <div class="controls">
+      <span>← → ↑ ↓ ARROW KEYS</span> — STEER / BRAKE<br>
+      <span>SHIFT</span> — BOOST &nbsp; <span>SPACE</span> — TRICK<br><br>
+      Adjust the <span>SPEED SLIDER</span> in-game to your comfort.<br>
+      Find the hidden door on the mountain...<br>
+      <span>Watch out for Sasquatch.</span>
+    </div>
+    <div>
+      <button class="btn btn-sk8" onclick="startGame('sk8')">▶ START GAME</button>
+      <button class="btn btn-tide" onclick="startGame('tide')">🌊 SKIP TO TIDE</button>
+    </div>
+  </div>
+</div>
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const minimapCanvas = document.getElementById('minimap');
+const minimapCtx = minimapCanvas.getContext('2d');
+const speedCanvas = document.getElementById('speedCanvas');
+const speedCtx = speedCanvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+const WORLD = { SK8: { width: 4000, height: 10000 }, TIDE: { width: 6000, height: 4000 } };
+
+let state = {
+  level: 'sk8', score: 0, lives: 3, running: false,
+  sasquatchTriggered: false, sasquatchAlerted: false,
+  doorFound: false, transitioning: false, totalDist: 0
+};
+
+const keys = {};
+document.addEventListener('keydown', e => { keys[e.key] = true; if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) e.preventDefault(); });
+document.addEventListener('keyup', e => { keys[e.key] = false; });
+
+const player = {
+  x:0, y:0, vx:0, vy:0, speed:0, angle:0,
+  w:20, h:28, invincible:0, tricking:0, trickAngle:0,
+  boosting:false, wipeoutTimer:0
+};
+
+const cam = { x:0, y:0 };
+
+// World objects
+let sk8Trees=[], sk8Obstacles=[], sk8NPCs=[], sk8Critters=[];
+let tideObstacles=[], tideNPCs=[], tideWaves=[];
+let doorPos = { x: WORLD.SK8.width/2 + 200, y: WORLD.SK8.height - 1500 };
+let sasquatch = { x:0, y:0, active:false, speed:0 };
+
+function generateSk8World() {
+  sk8Trees=[]; sk8Obstacles=[]; sk8NPCs=[]; sk8Critters=[];
+  const W2=WORLD.SK8.width, H2=WORLD.SK8.height;
+  for(let i=0;i<1800;i++){
+    const x=Math.random()*W2, y=400+Math.random()*(H2-500);
+    if(Math.hypot(x-doorPos.x,y-doorPos.y)<130) continue;
+    sk8Trees.push({x,y,r:8+Math.random()*16,type:Math.random()<0.7?'pine':'rock'});
+  }
+  for(let row=0;row<70;row++){
+    const y=600+row*140+Math.random()*50;
+    const cx=W2/2+Math.sin(row*0.4)*500;
+    for(let col=-2;col<=2;col++){
+      if(!col) continue;
+      sk8Obstacles.push({type:'flag',x:cx+col*110+Math.random()*30,y,color:row%2?'#ff4444':'#4444ff',r:8,danger:false});
+    }
+  }
+  for(let i=0;i<70;i++) sk8Obstacles.push({type:'sign',x:100+Math.random()*(W2-200),y:800+Math.random()*(H2-1000),w:28,h:28,danger:true,subtype:Math.random()<0.5?'construction':'warning'});
+  for(let i=0;i<180;i++) sk8Obstacles.push({type:'rock',x:80+Math.random()*(W2-160),y:500+Math.random()*(H2-600),r:6+Math.random()*12,danger:true});
+  for(let i=0;i<28;i++) sk8NPCs.push({x:Math.random()*W2,y:300+Math.random()*(H2-400),vx:(Math.random()-0.5)*2,vy:1+Math.random()*2.5,skill:Math.random(),color:`hsl(${Math.random()*360},70%,60%)`,w:16,h:20,wipeout:0});
+  for(let i=0;i<50;i++) sk8Critters.push({x:Math.random()*W2,y:400+Math.random()*(H2-500),vx:(Math.random()-0.5)*1.5,vy:(Math.random()-0.5)*1.5,type:Math.random()<0.5?'bird':'squirrel',phase:Math.random()*Math.PI*2,scared:0});
+}
+
+function generateTideWorld() {
+  tideObstacles=[]; tideNPCs=[]; tideWaves=[];
+  const W2=WORLD.TIDE.width, H2=WORLD.TIDE.height;
+  for(let i=0;i<40;i++) tideWaves.push({x:Math.random()*W2,y:Math.random()*H2,phase:Math.random()*Math.PI*2,len:200+Math.random()*400,speed:1+Math.random()*2,power:0.3+Math.random()*0.7});
+  for(let i=0;i<60;i++) tideObstacles.push({type:'rock',x:Math.random()*W2,y:Math.random()*H2,r:10+Math.random()*20,danger:true});
+  for(let i=0;i<8;i++) tideObstacles.push({type:'shark',x:Math.random()*W2,y:Math.random()*H2,vx:(Math.random()-0.5)*2,vy:(Math.random()-0.5)*2,r:22,danger:true,timer:0});
+  for(let i=0;i<20;i++) tideObstacles.push({type:'seagull',x:Math.random()*W2,y:Math.random()*H2,vx:(Math.random()-0.5)*3,vy:-1-Math.random(),phase:Math.random()*Math.PI*2,r:10,danger:false});
+  for(let i=0;i<4;i++) tideObstacles.push({type:'pirate',x:Math.random()*W2,y:Math.random()*H2,vx:-0.5-Math.random()*0.5,vy:(Math.random()-0.5)*0.3,w:100,h:50,danger:true});
+  for(let i=0;i<15;i++) tideObstacles.push({type:'swimmer',x:Math.random()*W2,y:Math.random()*H2,vx:(Math.random()-0.5)*0.5,vy:(Math.random()-0.5)*0.5,r:10,danger:true});
+  for(let i=0;i<20;i++) tideNPCs.push({x:Math.random()*W2,y:Math.random()*H2,vx:(Math.random()-0.5)*3,vy:0.5+Math.random()*2,color:`hsl(${Math.random()*360},80%,65%)`,w:16,h:20,wipeout:0});
+}
+
+// ---- DRAW SK8 ----
+function drawSk8Terrain(){
+  // Desert sky
+  const skyG=ctx.createLinearGradient(0,0,0,H/3);
+  skyG.addColorStop(0,'#e8a040'); skyG.addColorStop(0.6,'#f0c870'); skyG.addColorStop(1,'#f5d898');
+  ctx.fillStyle=skyG; ctx.fillRect(0,0,W,H/3);
+
+  // Sun
+  ctx.fillStyle='#fff8c0'; ctx.shadowColor='#ffcc00'; ctx.shadowBlur=30;
+  ctx.beginPath(); ctx.arc(W*0.82, H*0.1, 28, 0, Math.PI*2); ctx.fill();
+  ctx.shadowBlur=0;
+
+  // Distant mesas / hills
+  ctx.fillStyle='#c0602a';
+  for(let i=0;i<5;i++){
+    const mx=(i*220-(cam.x*0.06)%220+W*2)%W;
+    ctx.beginPath(); ctx.moveTo(mx-130,H/3); ctx.lineTo(mx-60,H/3-55-i*12); ctx.lineTo(mx+60,H/3-55-i*12); ctx.lineTo(mx+130,H/3); ctx.fill();
+  }
+  // Mesa top highlight
+  ctx.fillStyle='#d4784a';
+  for(let i=0;i<5;i++){
+    const mx=(i*220-(cam.x*0.06)%220+W*2)%W;
+    ctx.fillRect(mx-60, H/3-57-i*12, 120, 6);
+  }
+
+  // Dirt ground — warm earthy tones
+  const tG=ctx.createLinearGradient(0,H/3,0,H);
+  tG.addColorStop(0,'#c8783a'); tG.addColorStop(0.25,'#b86830'); tG.addColorStop(0.6,'#a05828'); tG.addColorStop(1,'#8a4820');
+  ctx.fillStyle=tG; ctx.fillRect(0,H/3,W,H);
+
+  // Dirt texture lines / track marks
+  ctx.strokeStyle='rgba(80,30,10,0.25)'; ctx.lineWidth=1.5;
+  for(let y=H/3|0;y<H;y+=32){
+    const wy=y+cam.y;
+    ctx.beginPath();
+    for(let x=0;x<W;x+=6){
+      const wx=x+cam.x;
+      const yy=y+Math.sin(wx*0.015+wy*0.006)*4+Math.sin(wx*0.04+wy*0.003)*1.5;
+      x===0?ctx.moveTo(x,yy):ctx.lineTo(x,yy);
+    }
+    ctx.stroke();
+  }
+
+  // Scattered pebble dots for texture
+  ctx.fillStyle='rgba(70,25,8,0.18)';
+  for(let i=0;i<40;i++){
+    const px=((i*197+cam.x*0.3)%W+W)%W;
+    const py=H/3+((i*313+cam.y*0.3)%(H*0.65));
+    ctx.beginPath(); ctx.ellipse(px,py,3+i%4,2,0,0,Math.PI*2); ctx.fill();
+  }
+}
+
+function drawTree(wx,wy,r,type){
+  const sx=wx-cam.x,sy=wy-cam.y;
+  if(sx<-r*3||sx>W+r*3||sy<-r*3||sy>H+r*3) return;
+  if(type==='pine'){
+    // CACTUS — saguaro style
+    const h=r*2.8;
+    const tw=Math.max(4, r*0.55);
+    // Shadow on ground
+    ctx.fillStyle='rgba(60,20,5,0.2)';
+    ctx.beginPath(); ctx.ellipse(sx+4, sy+4, tw*1.8, tw*0.5, 0, 0, Math.PI*2); ctx.fill();
+    // Main trunk
+    ctx.fillStyle='#4a8a3a';
+    ctx.beginPath(); ctx.roundRect(sx-tw/2, sy-h, tw, h, tw/2); ctx.fill();
+    // Left arm
+    ctx.fillStyle='#4a8a3a';
+    ctx.beginPath(); ctx.roundRect(sx-tw*2.2, sy-h*0.62, tw*2, tw*0.85, tw*0.4); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(sx-tw*2.4, sy-h*0.82, tw*0.85, h*0.28, tw*0.4); ctx.fill();
+    // Right arm
+    ctx.beginPath(); ctx.roundRect(sx+tw*0.2, sy-h*0.5, tw*2, tw*0.85, tw*0.4); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(sx+tw*1.2, sy-h*0.7, tw*0.85, h*0.24, tw*0.4); ctx.fill();
+    // Highlight stripe
+    ctx.fillStyle='#5aaa48';
+    ctx.beginPath(); ctx.roundRect(sx-tw*0.15, sy-h, tw*0.3, h, tw*0.15); ctx.fill();
+    // Spines (tiny lines)
+    ctx.strokeStyle='#f0e080'; ctx.lineWidth=0.8;
+    for(let i=0;i<5;i++){
+      const yy=sy-h*0.2-i*h*0.14;
+      ctx.beginPath(); ctx.moveTo(sx-tw/2-2, yy); ctx.lineTo(sx-tw/2-6, yy-3); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(sx+tw/2+2, yy); ctx.lineTo(sx+tw/2+6, yy-3); ctx.stroke();
+    }
+  } else {
+    // Desert rock / boulder
+    ctx.fillStyle='#9a7058';
+    ctx.beginPath(); ctx.ellipse(sx,sy,r*1.3,r*0.75,0.15,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#b08060';
+    ctx.beginPath(); ctx.ellipse(sx-r*0.25,sy-r*0.25,r*0.65,r*0.38,-0.2,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='rgba(255,200,140,0.15)';
+    ctx.beginPath(); ctx.ellipse(sx-r*0.3,sy-r*0.35,r*0.3,r*0.18,0,0,Math.PI*2); ctx.fill();
+  }
+}
+
+function drawObstacle(ob){
+  const sx=ob.x-cam.x,sy=ob.y-cam.y;
+  if(sx<-60||sx>W+60||sy<-60||sy>H+60) return;
+  if(ob.type==='flag'){
+    ctx.strokeStyle='#888'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(sx,sy+12); ctx.lineTo(sx,sy-20); ctx.stroke();
+    ctx.fillStyle=ob.color; ctx.beginPath(); ctx.moveTo(sx,sy-20); ctx.lineTo(sx+14,sy-14); ctx.lineTo(sx,sy-8); ctx.fill();
+  } else if(ob.type==='sign'){
+    ctx.fillStyle=ob.subtype==='warning'?'#ffa500':'#ff6600';
+    ctx.fillRect(sx-ob.w/2,sy-ob.h/2,ob.w,ob.h);
+    ctx.font='14px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(ob.subtype==='warning'?'⚠':'🚧',sx,sy);
+    ctx.fillStyle='#666'; ctx.fillRect(sx-2,sy+ob.h/2,4,14);
+  } else if(ob.type==='rock'){
+    ctx.fillStyle='#8a8090'; ctx.beginPath(); ctx.ellipse(sx,sy,ob.r*1.2,ob.r*0.7,0.2,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#a09098'; ctx.beginPath(); ctx.ellipse(sx-ob.r*0.2,sy-ob.r*0.2,ob.r*0.6,ob.r*0.4,-0.3,0,Math.PI*2); ctx.fill();
+  }
+}
+
+function drawDoor(){
+  const sx=doorPos.x-cam.x,sy=doorPos.y-cam.y;
+  if(sx<-80||sx>W+80||sy<-80||sy>H+80) return;
+  const t=Date.now()*0.002;
+  ctx.save();
+  ctx.shadowColor='#00ffaa'; ctx.shadowBlur=25+Math.sin(t)*10;
+  ctx.fillStyle='#2a1a0a'; ctx.fillRect(sx-22,sy-52,44,56);
+  const g=ctx.createLinearGradient(sx-18,sy-48,sx+18,sy);
+  g.addColorStop(0,'#00ffaa'); g.addColorStop(0.5,'#0088ff'); g.addColorStop(1,'#aa00ff');
+  ctx.fillStyle=g; ctx.globalAlpha=0.7+Math.sin(t*2)*0.3;
+  ctx.fillRect(sx-18,sy-48,36,50);
+  ctx.globalAlpha=1; ctx.shadowBlur=0;
+  for(let i=0;i<6;i++){
+    const a=t+i*Math.PI/3;
+    const px=sx+Math.cos(a)*(30+Math.sin(t+i)*8);
+    const py=sy-24+Math.sin(a)*(20+Math.cos(t+i)*5);
+    ctx.fillStyle=`hsl(${(t*100+i*60)%360},100%,70%)`;
+    ctx.beginPath(); ctx.arc(px,py,3,0,Math.PI*2); ctx.fill();
+  }
+  ctx.restore();
+  const d=Math.hypot(player.x-doorPos.x,player.y-doorPos.y);
+  if(d<350){
+    ctx.fillStyle='#00ffaa'; ctx.font='7px "Press Start 2P"';
+    ctx.textAlign='center'; ctx.fillText('ENTER',sx,sy-62);
+  }
+}
+
+function drawSasquatch(){
+  if(!sasquatch.active) return;
+  const sx=sasquatch.x-cam.x,sy=sasquatch.y-cam.y;
+  if(sx<-70||sx>W+70||sy<-90||sy>H+90) return;
+  const t=Date.now()*0.01;
+  ctx.save(); ctx.translate(sx,sy);
+  ctx.fillStyle='#4a2f1a';
+  ctx.beginPath(); ctx.ellipse(0,0,20,28,0,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle='#4a2f1a'; ctx.lineWidth=8;
+  ctx.beginPath(); ctx.moveTo(-14,-10); ctx.lineTo(-28,10+Math.sin(t)*8); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(14,-10); ctx.lineTo(28,10-Math.sin(t)*8); ctx.stroke();
+  ctx.fillStyle='#3a2010'; ctx.beginPath(); ctx.arc(0,-32,16,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#ff2200'; ctx.shadowColor='#ff2200'; ctx.shadowBlur=12;
+  ctx.beginPath(); ctx.arc(-6,-34,4,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(6,-34,4,0,Math.PI*2); ctx.fill();
+  ctx.shadowBlur=0;
+  ctx.fillStyle='#3a2010';
+  ctx.beginPath(); ctx.ellipse(-10,26+Math.sin(t)*4,10,6,0,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(10,26-Math.sin(t)*4,10,6,0,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+  const dist=Math.hypot(player.x-sasquatch.x,player.y-sasquatch.y);
+  if(dist<600){
+    const pct=1-dist/600;
+    ctx.fillStyle=`rgb(255,${Math.floor((1-pct)*80)},0)`;
+    ctx.font='7px "Press Start 2P"'; ctx.textAlign='center';
+    ctx.fillText('SASQUATCH',sx,sy-65);
+    ctx.fillText(Math.floor(dist)+'m',sx,sy-52);
+  }
+}
+
+function drawCritter(cr){
+  const sx=cr.x-cam.x,sy=cr.y-cam.y;
+  if(sx<-20||sx>W+20||sy<-20||sy>H+20) return;
+  ctx.save(); ctx.translate(sx,sy);
+  if(cr.type==='bird'){
+    const t=Date.now()*0.005+cr.phase;
+    ctx.strokeStyle='#888'; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.moveTo(-8,0); ctx.quadraticCurveTo(-4,Math.sin(t)*4-4,0,0); ctx.quadraticCurveTo(4,Math.sin(t)*4-4,8,0); ctx.stroke();
+  } else {
+    ctx.fillStyle='#a0704a'; ctx.beginPath(); ctx.arc(0,0,5,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0,-8,4,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0,5,3,7,0,0,Math.PI*2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawSk8Player(){
+  const sx=W/2,sy=H/2-30;
+  ctx.save(); ctx.translate(sx,sy);
+  if(player.invincible>0&&Math.floor(player.invincible/4)%2===0) ctx.globalAlpha=0.35;
+  if(player.wipeoutTimer>0){
+    ctx.rotate(player.wipeoutTimer*0.3);
+    drawSkaterFig(true);
+  } else {
+    ctx.rotate(player.angle*0.3);
+    if(player.tricking>0) ctx.rotate(player.trickAngle);
+    drawSkaterFig(false);
+  }
+  ctx.restore();
+}
+
+function drawSkaterFig(wiped){
+  ctx.fillStyle=wiped?'#442':'#2244cc';
+  ctx.beginPath(); ctx.roundRect(-10,6,20,7,3); ctx.fill();
+  ctx.fillStyle='#333';
+  ctx.beginPath(); ctx.arc(-7,13,3,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(7,13,3,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle=wiped?'#f88':'#f4c88a'; ctx.fillRect(-5,-4,10,10);
+  ctx.beginPath(); ctx.arc(0,-9,6,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle=wiped?'#a00':'#ff2244';
+  ctx.beginPath(); ctx.arc(0,-11,6.5,Math.PI,0); ctx.fill();
+  ctx.strokeStyle='#f4c88a'; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.moveTo(-5,0); ctx.lineTo(-12,4); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(5,0); ctx.lineTo(12,4); ctx.stroke();
+}
+
+function drawNPCSkater(npc){
+  const sx=npc.x-cam.x,sy=npc.y-cam.y;
+  if(sx<-30||sx>W+30||sy<-30||sy>H+30) return;
+  ctx.save(); ctx.translate(sx,sy);
+  if(npc.wipeout>0) ctx.rotate(npc.wipeout*0.5);
+  ctx.fillStyle=npc.color;
+  ctx.beginPath(); ctx.roundRect(-9,4,18,6,2); ctx.fill();
+  ctx.fillRect(-4,-4,8,8);
+  ctx.beginPath(); ctx.arc(0,-8,5,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+// ---- DRAW TIDE ----
+function drawTideTerrain(){
+  const t=Date.now()*0.001;
+  const skyG=ctx.createLinearGradient(0,0,0,H*0.4);
+  skyG.addColorStop(0,'#1a3870'); skyG.addColorStop(1,'#2288cc');
+  ctx.fillStyle=skyG; ctx.fillRect(0,0,W,H*0.4);
+  ctx.fillStyle='#ffdd00'; ctx.shadowColor='#ffaa00'; ctx.shadowBlur=40;
+  ctx.beginPath(); ctx.arc(W*0.75,H*0.12,35,0,Math.PI*2); ctx.fill();
+  ctx.shadowBlur=0;
+  for(let i=0;i<5;i++){
+    const yB=H*(0.35+i*0.13);
+    const colR=0, colG=100+i*8, colB=180-i*18;
+    ctx.fillStyle=`rgba(${colR},${colG},${colB},0.92)`;
+    ctx.beginPath(); ctx.moveTo(0,yB);
+    for(let x=0;x<=W;x+=4){
+      const wx=x+cam.x;
+      const yw=yB+Math.sin(wx*0.012+t+i)*(8+i*3)+Math.sin(wx*0.025-t*1.3+i*0.7)*5;
+      ctx.lineTo(x,yw);
+    }
+    ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.closePath(); ctx.fill();
+  }
+  ctx.strokeStyle='rgba(255,255,255,0.5)'; ctx.lineWidth=2;
+  for(let w of tideWaves){
+    const sx=w.x-cam.x,sy=w.y-cam.y;
+    if(sy<-30||sy>H+30) continue;
+    const phase=t*w.speed+w.phase;
+    ctx.beginPath();
+    for(let i=0;i<=w.len;i+=6){
+      const px=sx-w.len/2+i;
+      const py=sy+Math.sin(i*0.06+phase)*8*w.power;
+      i===0?ctx.moveTo(px,py):ctx.lineTo(px,py);
+    }
+    ctx.stroke();
+  }
+  const hazeG=ctx.createLinearGradient(0,H*0.33,0,H*0.45);
+  hazeG.addColorStop(0,'rgba(200,230,255,0.3)'); hazeG.addColorStop(1,'rgba(0,120,200,0)');
+  ctx.fillStyle=hazeG; ctx.fillRect(0,H*0.33,W,H*0.12);
+  // Palm island in background
+  const ix=200-(cam.x*0.05)%800;
+  ctx.fillStyle='#2a7030'; ctx.beginPath(); ctx.ellipse(ix,H*0.37,80,20,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#f4d060'; ctx.beginPath(); ctx.ellipse(ix,H*0.38,70,14,0,0,Math.PI*2); ctx.fill();
+}
+
+function drawTideObstacle(ob){
+  const sx=ob.x-cam.x,sy=ob.y-cam.y;
+  if(sx<-130||sx>W+130||sy<-70||sy>H+70) return;
+  if(ob.type==='rock'){
+    ctx.fillStyle='#5a5a60'; ctx.beginPath(); ctx.ellipse(sx,sy,ob.r,ob.r*0.7,0,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle='rgba(255,255,255,0.3)'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.arc(sx,sy+ob.r*0.6,ob.r*1.4,-0.3,Math.PI+0.3); ctx.stroke();
+  } else if(ob.type==='shark'){
+    ctx.save(); ctx.translate(sx,sy); ctx.rotate(Math.atan2(ob.vy,ob.vx));
+    ctx.fillStyle='#4a7090'; ctx.beginPath(); ctx.moveTo(25,0); ctx.lineTo(-20,10); ctx.lineTo(-15,0); ctx.lineTo(-20,-10); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#3a6080'; ctx.beginPath(); ctx.moveTo(5,0); ctx.lineTo(-5,-18); ctx.lineTo(-10,0); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(18,-4,3,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#000'; ctx.beginPath(); ctx.arc(19,-4,2,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  } else if(ob.type==='seagull'){
+    ctx.save(); ctx.translate(sx,sy);
+    const t2=Date.now()*0.006+ob.phase;
+    ctx.strokeStyle='#fff'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(-10,0); ctx.quadraticCurveTo(-5,Math.sin(t2)*4-4,0,0); ctx.quadraticCurveTo(5,Math.sin(t2)*4-4,10,0); ctx.stroke();
+    ctx.restore();
+  } else if(ob.type==='pirate'){
+    ctx.save(); ctx.translate(sx,sy);
+    ctx.fillStyle='#3a1a08'; ctx.beginPath();
+    ctx.moveTo(-ob.w/2,-ob.h/4); ctx.lineTo(ob.w/2,-ob.h/4); ctx.lineTo(ob.w/2-10,ob.h/2); ctx.lineTo(-ob.w/2+10,ob.h/2); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle='#5a3010'; ctx.lineWidth=4;
+    ctx.beginPath(); ctx.moveTo(0,-ob.h/4); ctx.lineTo(0,-ob.h*2); ctx.stroke();
+    ctx.fillStyle='rgba(200,200,200,0.9)'; ctx.beginPath(); ctx.moveTo(0,-ob.h*2); ctx.lineTo(35,-ob.h*1.2); ctx.lineTo(0,-ob.h/4); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#111'; ctx.fillRect(-8,-ob.h*2-2,16,12);
+    ctx.font='10px serif'; ctx.textAlign='center'; ctx.fillStyle='#fff'; ctx.fillText('☠',0,-ob.h*2+9);
+    ctx.restore();
+  } else if(ob.type==='swimmer'){
+    ctx.save(); ctx.translate(sx,sy);
+    const t2=Date.now()*0.003;
+    ctx.fillStyle='#f4c88a'; ctx.beginPath(); ctx.arc(0,0,ob.r,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle='#f4c88a'; ctx.lineWidth=3;
+    ctx.beginPath(); ctx.moveTo(-ob.r,0); ctx.lineTo(-ob.r*2,Math.sin(t2)*ob.r); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ob.r,0); ctx.lineTo(ob.r*2,-Math.sin(t2)*ob.r); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawTideNPC(npc){
+  const sx=npc.x-cam.x,sy=npc.y-cam.y;
+  if(sx<-30||sx>W+30||sy<-30||sy>H+30) return;
+  const t=Date.now()*0.003;
+  ctx.save(); ctx.translate(sx,sy); ctx.rotate(Math.sin(t+sx*0.01)*0.15);
+  ctx.fillStyle=npc.color; ctx.beginPath(); ctx.ellipse(0,8,4,14,0,0,Math.PI*2); ctx.fill();
+  ctx.fillRect(-3,-4,6,8); ctx.beginPath(); ctx.arc(0,-8,4,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function drawSurfPlayer(){
+  const sx=W/2,sy=H/2;
+  const t=Date.now()*0.003;
+  ctx.save(); ctx.translate(sx,sy);
+  ctx.rotate(Math.sin(t)*0.12+player.angle*0.2);
+  if(player.invincible>0&&Math.floor(player.invincible/4)%2===0) ctx.globalAlpha=0.35;
+  ctx.fillStyle='#ffaa00'; ctx.shadowColor='#ffaa00'; ctx.shadowBlur=8;
+  ctx.beginPath(); ctx.ellipse(0,12,6,20,0,0,Math.PI*2); ctx.fill();
+  ctx.shadowBlur=0;
+  ctx.fillStyle='#f4c88a'; ctx.fillRect(-4,-4,8,10);
+  ctx.beginPath(); ctx.arc(0,-9,6,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#2a1800'; ctx.beginPath(); ctx.arc(0,-13,6.5,Math.PI,0); ctx.fill();
+  ctx.fillStyle='#224488'; ctx.strokeStyle='#224488'; ctx.lineWidth=4;
+  ctx.beginPath(); ctx.moveTo(-4,-2); ctx.lineTo(-14,4+Math.sin(t*2)*3); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(4,-2); ctx.lineTo(14,4-Math.sin(t*2)*3); ctx.stroke();
+  ctx.restore();
+}
+
+// ---- COLLISION ----
+function checkSk8Collisions(){
+  if(player.invincible>0||player.wipeoutTimer>0) return;
+  const pr=8; // smaller player hitbox — more forgiving
+  for(let ob of sk8Obstacles){
+    if(!ob.danger) continue;
+    let hit=false;
+    if(ob.type==='rock') hit=Math.hypot(player.x-ob.x,player.y-ob.y)<pr+ob.r*0.55; // rock hitbox shrunk
+    else if(ob.type==='sign'){ const dx=Math.abs(player.x-ob.x),dy=Math.abs(player.y-ob.y); hit=dx<pr+ob.w*0.35&&dy<pr+ob.h*0.35; } // sign hitbox shrunk
+    if(hit){triggerWipeout();return;}
+  }
+  for(let tr of sk8Trees){
+    const cr=tr.type==='rock'?6:5; // tree hitbox shrunk
+    if(Math.hypot(player.x-tr.x,player.y-tr.y)<cr+tr.r*0.3){triggerWipeout();return;}
+  }
+  for(let npc of sk8NPCs){
+    if(npc.wipeout>0) continue;
+    if(Math.hypot(player.x-npc.x,player.y-npc.y)<16){npc.wipeout=60;triggerWipeout();return;}
+  }
+  if(sasquatch.active&&Math.hypot(player.x-sasquatch.x,player.y-sasquatch.y)<30){triggerWipeout(true);return;}
+  if(!state.doorFound&&Math.hypot(player.x-doorPos.x,player.y-doorPos.y)<44) beginTransition();
+}
+
+function checkTideCollisions(){
+  if(player.invincible>0||player.wipeoutTimer>0) return;
+  const pr=8;
+  for(let ob of tideObstacles){
+    if(!ob.danger) continue;
+    let hit=false;
+    if(ob.w){ const dx=Math.abs(player.x-ob.x),dy=Math.abs(player.y-ob.y); hit=dx<pr+ob.w*0.35&&dy<pr+ob.h*0.35; }
+    else hit=Math.hypot(player.x-ob.x,player.y-ob.y)<pr+ob.r*0.6;
+    if(hit){triggerWipeout();return;}
+  }
+  for(let npc of tideNPCs){
+    if(Math.hypot(player.x-npc.x,player.y-npc.y)<16){npc.wipeout=60;triggerWipeout();return;}
+  }
+}
+
+function triggerWipeout(sq=false){
+  if(player.wipeoutTimer>0||player.invincible>0) return;
+  player.wipeoutTimer=80; player.vx=(Math.random()-0.5)*7; player.vy=(Math.random()-0.5)*7; player.speed=0;
+  state.lives--; updateHUD();
+  showMessage(sq?'😱 SASQUATCH GOT YOU!':['WIPEOUT!','BAILED!','CRASH!','GNARLY!'][Math.floor(Math.random()*4)]);
+  if(state.lives<=0) gameOver();
+  else setTimeout(()=>{player.invincible=180;player.wipeoutTimer=0;},1400);
+}
+
+// ---- PLAYER UPDATE ----
+function updateSk8Player(){
+  if(player.wipeoutTimer>0){
+    player.wipeoutTimer--; player.x+=player.vx; player.y+=player.vy;
+    player.vx*=0.95; player.vy*=0.95; return;
+  }
+  if(player.invincible>0) player.invincible--;
+  if(player.tricking>0){player.tricking--;player.trickAngle+=0.3;state.score+=5;}
+  const boost=(keys['Shift']||keys['ShiftLeft'])?1.3:1;
+  player.boosting=boost>1;
+  const maxSpd=player.maxSpeed*boost;
+  // Very gentle gravity — player controls the pace
+  const braking=keys['ArrowUp'];
+  player.vy+=braking?-0.22:0.025;
+  if(keys['ArrowLeft']){player.vx-=0.18;player.angle=Math.max(player.angle-0.08,-1.2);}
+  else if(keys['ArrowRight']){player.vx+=0.18;player.angle=Math.min(player.angle+0.08,1.2);}
+  else{player.vx*=0.86;player.angle*=0.88;}
+  // Extra friction when not pressing anything
+  if(!keys['ArrowLeft']&&!keys['ArrowRight']) player.vx*=0.82;
+  if((keys[' ']||keys['Space'])&&player.tricking===0){player.tricking=25;player.trickAngle=0;showMessage('TRICK! +125',800);state.score+=125;}
+  player.vx=Math.max(-maxSpd,Math.min(maxSpd,player.vx));
+  player.vy=Math.max(-3,Math.min(maxSpd*1.05,player.vy));
+  player.x+=player.vx; player.y+=player.vy;
+  player.speed=Math.hypot(player.vx,player.vy);
+  state.score+=Math.floor(player.speed*0.5);
+  state.totalDist+=player.speed;
+  player.x=Math.max(20,Math.min(WORLD.SK8.width-20,player.x));
+  player.y=Math.max(100,Math.min(WORLD.SK8.height-50,player.y));
+  const dDoor=Math.hypot(player.x-doorPos.x,player.y-doorPos.y);
+  if(dDoor<1200&&!state.sasquatchTriggered){
+    state.sasquatchTriggered=true; sasquatch.active=true;
+    sasquatch.x=doorPos.x+500; sasquatch.y=doorPos.y-900;
+    document.getElementById('sasquatchAlert').classList.add('visible');
+    showMessage('THE SASQUATCH IS COMING!!! RUN!!!',4000);
+    setTimeout(()=>document.getElementById('sasquatchAlert').classList.remove('visible'),6000);
+  }
+}
+
+function updateTidePlayer(){
+  if(player.wipeoutTimer>0){player.wipeoutTimer--;player.x+=player.vx;player.y+=player.vy;player.vx*=0.94;player.vy*=0.94;return;}
+  if(player.invincible>0) player.invincible--;
+  const t=Date.now()*0.001;
+  const boost=(keys['Shift']||keys['ShiftLeft'])?1.4:1;
+  const maxSpd=5*boost;
+  if(keys['ArrowLeft']||keys['a']||keys['A']){player.vx-=0.2;player.angle=Math.max(player.angle-0.06,-1);}
+  else if(keys['ArrowRight']||keys['d']||keys['D']){player.vx+=0.2;player.angle=Math.min(player.angle+0.06,1);}
+  else{player.vx*=0.93;player.angle*=0.88;}
+  if(keys['ArrowUp']||keys['w']||keys['W']) player.vy-=0.2;
+  if(keys['ArrowDown']||keys['s']||keys['S']) player.vy+=0.15;
+  const wb=Math.sin(t*1.5+player.x*0.005)*0.8;
+  player.vy+=wb*0.04;
+  player.vx=Math.max(-maxSpd,Math.min(maxSpd,player.vx));
+  player.vy=Math.max(-maxSpd,Math.min(maxSpd,player.vy));
+  player.vx*=0.94; player.vy*=0.96;
+  player.x+=player.vx; player.y+=player.vy;
+  player.speed=Math.hypot(player.vx,player.vy);
+  state.score+=Math.floor(player.speed*0.3);
+  state.totalDist+=player.speed;
+  player.x=Math.max(20,Math.min(WORLD.TIDE.width-20,player.x));
+  player.y=Math.max(20,Math.min(WORLD.TIDE.height-20,player.y));
+}
+
+// ---- NPC AI ----
+function updateSk8NPCs(){
+  const t=Date.now()*0.001;
+  for(let npc of sk8NPCs){
+    if(npc.wipeout>0){npc.wipeout--;continue;}
+    npc.vy+=0.04+npc.skill*0.07;
+    npc.vx+=Math.sin(t*(0.5+npc.skill)+npc.x*0.01)*0.1;
+    for(let tr of sk8Trees){
+      const d=Math.hypot(npc.x-tr.x,npc.y-tr.y);
+      if(d<55) npc.vx+=(npc.x-tr.x)/d*0.3;
+    }
+    npc.vx=Math.max(-4,Math.min(4,npc.vx)); npc.vy=Math.max(-1,Math.min(5,npc.vy));
+    npc.vx*=0.95; npc.vy*=0.98;
+    npc.x+=npc.vx; npc.y+=npc.vy;
+    if(npc.y>WORLD.SK8.height-100) npc.y=300+Math.random()*400;
+  }
+}
+
+function updateSasquatch(){
+  if(!sasquatch.active) return;
+  const dx=player.x-sasquatch.x,dy=player.y-sasquatch.y;
+  const dist=Math.hypot(dx,dy);
+  if(dist>5){
+    sasquatch.speed=Math.min(sasquatch.speed+0.035,6.5);
+    sasquatch.x+=dx/dist*sasquatch.speed; sasquatch.y+=dy/dist*sasquatch.speed;
+  }
+}
+
+function updateTideNPCs(){
+  const t=Date.now()*0.001;
+  for(let npc of tideNPCs){
+    npc.vy=1+Math.sin(t*0.8+npc.x*0.01)*1.5;
+    npc.vx+=Math.sin(t+npc.y*0.01)*0.08;
+    npc.vx=Math.max(-3,Math.min(3,npc.vx)); npc.vx*=0.96;
+    npc.x+=npc.vx; npc.y+=npc.vy;
+    if(npc.y>WORLD.TIDE.height) npc.y=50;
+    if(npc.wipeout>0) npc.wipeout--;
+  }
+  for(let ob of tideObstacles){
+    if(ob.type==='shark'){
+      const dx=player.x-ob.x,dy=player.y-ob.y,dist=Math.hypot(dx,dy);
+      ob.timer++;
+      if(dist<400){ob.vx+=dx/dist*0.12;ob.vy+=dy/dist*0.12;}
+      else{ob.vx=Math.cos(ob.timer*0.018)*2;ob.vy=Math.sin(ob.timer*0.018)*1.5;}
+      ob.vx=Math.max(-3,Math.min(3,ob.vx));ob.vy=Math.max(-3,Math.min(3,ob.vy));
+      ob.x+=ob.vx;ob.y+=ob.vy;
+      ob.x=Math.max(0,Math.min(WORLD.TIDE.width,ob.x));ob.y=Math.max(0,Math.min(WORLD.TIDE.height,ob.y));
+    }
+    if(ob.type==='pirate'){ob.x+=ob.vx;ob.y+=ob.vy;if(ob.x<-120)ob.x=WORLD.TIDE.width+120;}
+    if(ob.type==='seagull'){ob.x+=ob.vx;ob.y+=ob.vy;if(ob.y<-30)ob.y=H/2;}
+  }
+}
+
+function updateCritters(){
+  const t=Date.now()*0.001;
+  for(let cr of sk8Critters){
+    const d=Math.hypot(player.x-cr.x,player.y-cr.y);
+    if(d<140){cr.scared=60;cr.vx+=(cr.x-player.x)/d*0.3;cr.vy+=(cr.y-player.y)/d*0.3;}
+    if(cr.scared>0)cr.scared--;
+    cr.vx+=Math.sin(t*2+cr.phase)*0.06; cr.vy+=Math.cos(t*1.5+cr.phase)*0.04;
+    if(cr.type==='bird'&&cr.scared>0) cr.vy-=0.08;
+    cr.vx=Math.max(-3,Math.min(3,cr.vx)); cr.vy=Math.max(-3,Math.min(3,cr.vy));
+    cr.vx*=0.96; cr.vy*=0.96;
+    cr.x+=cr.vx; cr.y+=cr.vy;
+    cr.x=((cr.x%WORLD.SK8.width)+WORLD.SK8.width)%WORLD.SK8.width;
+    cr.y=Math.max(300,Math.min(WORLD.SK8.height-100,cr.y));
+  }
+}
+
+// ---- CAMERA ----
+function updateCamera(){
+  const world=state.level==='sk8'?WORLD.SK8:WORLD.TIDE;
+  const tx=player.x-W/2, ty=player.y-H/2+50;
+  cam.x+=(tx-cam.x)*0.12; cam.y+=(ty-cam.y)*0.12;
+  cam.x=Math.max(0,Math.min(world.width-W,cam.x));
+  cam.y=Math.max(0,Math.min(world.height-H,cam.y));
+}
+
+// ---- MINIMAP ----
+function drawMinimap(){
+  const mm=minimapCanvas,mctx=minimapCtx;
+  const world=state.level==='sk8'?WORLD.SK8:WORLD.TIDE;
+  const sx=mm.width/world.width,sy=mm.height/world.height;
+  mctx.clearRect(0,0,mm.width,mm.height);
+  mctx.fillStyle=state.level==='sk8'?'#c0d8ee':'#1a80c0'; mctx.fillRect(0,0,mm.width,mm.height);
+  if(state.level==='sk8'){
+    mctx.fillStyle='#2d5a27';
+    for(let tr of sk8Trees) if(tr.type==='pine') mctx.fillRect(tr.x*sx-1,tr.y*sy-1,2,2);
+    mctx.fillStyle='#00ffaa'; mctx.beginPath(); mctx.arc(doorPos.x*sx,doorPos.y*sy,4,0,Math.PI*2); mctx.fill();
+    if(sasquatch.active){mctx.fillStyle='#ff2200'; mctx.beginPath(); mctx.arc(sasquatch.x*sx,sasquatch.y*sy,4,0,Math.PI*2); mctx.fill();}
+  }
+  mctx.fillStyle='#ffff00'; mctx.beginPath(); mctx.arc(player.x*sx,player.y*sy,3,0,Math.PI*2); mctx.fill();
+  mctx.strokeStyle='rgba(255,255,255,0.4)'; mctx.lineWidth=1;
+  mctx.strokeRect(cam.x*sx,cam.y*sy,W*sx,H*sy);
+}
+
+// ---- SPEEDOMETER ----
+function drawSpeedometer(){
+  const sctx=speedCtx,cx=40,cy=40,r=32,maxV=10,val=Math.min(player.speed,maxV);
+  sctx.clearRect(0,0,80,80);
+  sctx.fillStyle='rgba(0,0,0,0.7)'; sctx.beginPath(); sctx.arc(cx,cy,r+4,0,Math.PI*2); sctx.fill();
+  sctx.strokeStyle='#333'; sctx.lineWidth=4;
+  sctx.beginPath(); sctx.arc(cx,cy,r,0.75*Math.PI,2.25*Math.PI); sctx.stroke();
+  const pct=val/maxV,startA=0.75*Math.PI,endA=startA+pct*1.5*Math.PI;
+  const col=player.boosting?'#ff6600':`hsl(${120-pct*120},100%,60%)`;
+  sctx.strokeStyle=col; sctx.shadowColor=col; sctx.shadowBlur=8;
+  sctx.beginPath(); sctx.arc(cx,cy,r,startA,endA); sctx.stroke();
+  sctx.shadowBlur=0;
+  sctx.fillStyle='#fff'; sctx.font='7px "Press Start 2P"'; sctx.textAlign='center';
+  sctx.fillText(Math.floor(val*8)+'km',cx,cy+4);
+  sctx.fillStyle='#888'; sctx.font='5px "Press Start 2P"'; sctx.fillText('SPEED',cx,cy+14);
+}
+
+// ---- TRANSITION ----
+function beginTransition(){
+  if(state.transitioning) return;
+  state.transitioning=true; state.doorFound=true;
+  sasquatch.active=false;
+  showMessage('ENTERING THE TIDE REALM...',3000);
+  let alpha=0;
+  const fade=setInterval(()=>{
+    alpha+=0.025;
+    ctx.fillStyle=`rgba(0,255,170,${alpha})`; ctx.fillRect(0,0,W,H);
+    if(alpha>=1){clearInterval(fade);switchToTide();}
+  },16);
+}
+
+function switchToTide(){
+  state.level='tide';
+  player.x=WORLD.TIDE.width/2; player.y=WORLD.TIDE.height/2;
+  player.vx=0; player.vy=0; player.invincible=150;
+  document.getElementById('levelBadge').className='tide';
+  document.getElementById('levelBadge').textContent='TIDE';
+  document.getElementById('speedSlider').style.setProperty('--thumb','#ffd700');
+  let alpha=1;
+  const uf=setInterval(()=>{
+    alpha-=0.025; if(alpha<=0){clearInterval(uf);state.transitioning=false;showMessage('🌊 WELCOME TO THE TIDE!',3000);}
+  },16);
+}
+
+// ---- HUD ----
+function updateHUD(){
+  document.getElementById('scoreDisplay').textContent=String(state.score).padStart(6,'0');
+  const el=document.getElementById('lives-display');
+  el.innerHTML='';
+  const ic=state.level==='sk8'?'🛹':'🏄';
+  for(let i=0;i<state.lives;i++) el.innerHTML+=`<span class="life-icon">${ic}</span>`;
+}
+
+let msgTimer=null;
+function showMessage(txt,dur=1600){
+  const el=document.getElementById('message');
+  el.textContent=txt; el.classList.add('visible');
+  if(msgTimer) clearTimeout(msgTimer);
+  msgTimer=setTimeout(()=>el.classList.remove('visible'),dur);
+}
+
+function gameOver(){
+  state.running=false;
+  const ov=document.getElementById('overlay');
+  ov.innerHTML=`
+    <h1><span>GAME</span> <span>OVER</span></h1>
+    <div class="tagline">SCORE: ${String(state.score).padStart(6,'0')}</div>
+    <div class="controls" style="margin-bottom:24px">
+      ${state.doorFound?'🌊 You found the Tide Realm!':'🏔️ The door remains hidden...'}<br><br>
+      ${state.sasquatchAlerted?'👣 Sasquatch sends his regards.':'You never found Sasquatch.'}
+    </div>
+    <button class="btn btn-sk8" onclick="startGame('sk8')">▶ PLAY AGAIN</button>
+    <button class="btn btn-tide" onclick="startGame('tide')">🌊 TIDE MODE</button>
+  `;
+  ov.style.display='flex';
+}
+
+// ---- MAIN LOOP ----
+let lastTime=0;
+function gameLoop(ts){
+  if(!state.running) return;
+  lastTime=ts;
+  ctx.clearRect(0,0,W,H);
+  if(state.level==='sk8'){
+    drawSk8Terrain();
+    const py=player.y;
+    for(let tr of sk8Trees) if(tr.y<py) drawTree(tr.x,tr.y,tr.r,tr.type);
+    for(let ob of sk8Obstacles) drawObstacle(ob);
+    for(let cr of sk8Critters) drawCritter(cr);
+    for(let npc of sk8NPCs) if(npc.y<py) drawNPCSkater(npc);
+    drawDoor(); drawSasquatch(); drawSk8Player();
+    for(let tr of sk8Trees) if(tr.y>=py) drawTree(tr.x,tr.y,tr.r,tr.type);
+    for(let npc of sk8NPCs) if(npc.y>=py) drawNPCSkater(npc);
+    updateSk8Player(); updateSk8NPCs(); updateSasquatch(); updateCritters();
+    checkSk8Collisions();
+  } else {
+    drawTideTerrain();
+    for(let ob of tideObstacles) drawTideObstacle(ob);
+    for(let npc of tideNPCs) drawTideNPC(npc);
+    drawSurfPlayer();
+    updateTidePlayer(); updateTideNPCs(); checkTideCollisions();
+  }
+  updateCamera(); updateHUD(); drawMinimap(); drawSpeedometer();
+  requestAnimationFrame(gameLoop);
+}
+
+// ---- INIT ----
+player.maxSpeed=2; // default slow — slider goes up to 5
+
+// Speed slider
+const speedSlider = document.getElementById('speedSlider');
+const speedVal = document.getElementById('speedVal');
+speedSlider.addEventListener('input', ()=>{
+  player.maxSpeed = parseFloat(speedSlider.value);
+  speedVal.textContent = speedSlider.value;
+});
+
+function startGame(level){
+  document.getElementById('overlay').style.display='none';
+  generateSk8World(); generateTideWorld();
+  Object.assign(state,{level,score:0,lives:3,running:true,sasquatchTriggered:false,sasquatchAlerted:false,doorFound:false,transitioning:false,totalDist:0});
+  sasquatch.active=false; sasquatch.speed=0;
+  if(level==='sk8'){
+    player.x=WORLD.SK8.width/2; player.y=500;
+    document.getElementById('levelBadge').className='sk8';
+    document.getElementById('levelBadge').textContent='SK8';
+    showMessage('🏔️ SK8 — Find the hidden door!',3000);
+  } else {
+    player.x=WORLD.TIDE.width/2; player.y=WORLD.TIDE.height/2;
+    state.doorFound=true;
+    document.getElementById('levelBadge').className='tide';
+    document.getElementById('levelBadge').textContent='TIDE';
+    showMessage('🌊 TIDE — Ride the waves!',3000);
+  }
+  player.vx=0;player.vy=0;player.speed=0;player.angle=0;
+  player.invincible=60;player.wipeoutTimer=0;player.tricking=0;player.trickAngle=0;
+  updateHUD();
+  requestAnimationFrame(gameLoop);
+}
+</script>
+</body>
+</html>
